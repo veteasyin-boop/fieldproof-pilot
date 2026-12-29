@@ -1,0 +1,13 @@
+.env
+.venv
+node_modules
+.next
+__pycache__
+*.tsbuildinfo
+.pg
+*.log
+.pytest_cache
+.ruff_cache
+.pg-runtime
+backups/
+.env.production

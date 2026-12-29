@@ -1,0 +1,24 @@
+[Unit]
+Description=Fieldproof %i
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/fieldproof
+User=fieldproof
+Group=fieldproof
+EnvironmentFile=/etc/fieldproof.env
+Environment=NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PYTHONDONTWRITEBYTECODE=1
+ExecStart=/bin/bash /opt/fieldproof/infra/production/service.sh %i
+Restart=on-failure
+RestartSec=5
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+StateDirectory=fieldproof
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
