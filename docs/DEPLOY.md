@@ -32,7 +32,7 @@ The printed 44-character value is the Fernet SECRET. Generate once per installat
 | RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET | Matching Razorpay credentials. Start with test mode. Use a separate clean database and keys for live mode. |
 | RAZORPAY_WEBHOOK_SECRET | Independent random webhook signing secret, identical to the one in the provider dashboard. |
 | TWILIO_VOICE_FROM, TWILIO_HINDI_VOICE | Approved outbound number in E.164 and a Twilio Say voice compatible with hi-IN on your account. Verify outbound India permissions and recording access. |
-| LLM_PROVIDER | Choose gemini or openai (default). Only the selected credentials are required for live calls. |
+| LLM_PROVIDER | The production template uses gemini. Existing installations can keep openai. Only the selected credentials are required for live calls. |
 | GEMINI_API_KEY, GEMINI_MODEL | Google AI Studio key and structured output model ID for Gemini. |
 | OPENAI_API_KEY, OPENAI_MODEL | OpenAI project key and model supporting Responses structured output. Confirm provider processing and data transfer terms. |
 | LIVE_MAIL | Optional. Set to 1 only with SMTP_HOST, SMTP_PORT, SMTP_USERNAME, SMTP_PASSWORD and approved SMTP_FROM. The transport uses implicit TLS, normally port 465. Enter a verified admin email during onboarding. |
@@ -41,7 +41,7 @@ In Razorpay configure the exact URL https://YOUR_DOMAIN/api/v1/webhooks/razorpay
 
 ### Conversational calling
 
-The new template selects VOICE_PROVIDER=dograh. Follow [Dograh setup](DOGRAH.md) to create the agent, enable extraction and configure the two callback endpoints. The Twilio voice fields above only apply to the alternative Twilio modes. Dograh handles telephony through your connected provider. Twilio SMS is separate. Older configurations without VOICE_PROVIDER retain keypad mode.
+The new template selects the [bundled Dograh Community installation](DOGRAH_OSS.md). For a fresh combined installation prepare the voice server configuration first and use the combined installer command in that guide. Dograh Cloud users must set DOGRAH_HOSTING=cloud and clear DOGRAH_API_ORIGIN. Follow [Dograh setup](DOGRAH.md) to create the agent, enable extraction and configure the two callback endpoints. The Twilio voice fields above only apply to the alternative Twilio modes. Dograh handles telephony through your connected provider. Twilio SMS is separate. Older configurations without VOICE_PROVIDER retain keypad mode.
 
 For direct Twilio conversational calling instead, set VOICE_PROVIDER=conversation, configure both Twilio voice fields, accept the [ConversationRelay onboarding terms](https://www.twilio.com/docs/voice/conversationrelay/onboarding) and proxy WebSocket upgrades under /api/v1/conversation/ using the bundled Nginx file. CONVERSATION_MODEL defaults to the selected provider model and must support structured output. RELAY_VOICE_ID optionally selects a compatible Hindi ElevenLabs voice. The model gets transcripts to steer follow-ups. Check provider data terms before enabling. Never run a separate Dograh campaign against Fieldproof contacts.
 
@@ -91,4 +91,4 @@ GEMINI_MODEL=<model-id-without-models-prefix>
 CONVERSATION_MODEL=
 ```
 
-Restart with `sudo systemctl restart fieldproof@api fieldproof@worker`. Fieldproof sends product context and responses for answer extraction. Direct Twilio ConversationRelay also sends recent dialogue for turn decisions. For [Dograh live calls](DOGRAH.md#gemini-for-live-calls), configure the agent separately. Confirm provider data terms, billing and quotas for each connection. The platform does not synchronize Google balances. Keep keys out of browser settings and source control. Run an authorized pilot and verify transcript evidence and score before increasing volume.
+Restart with `sudo systemctl restart fieldproof@api fieldproof@worker`. Fieldproof sends product context and responses for answer extraction. Direct Twilio ConversationRelay also sends recent dialogue for turn decisions. For [Dograh live calls](DOGRAH.md#gemini-for-live-calls), use the separate Gemini for Dograh card on Community or configure the model in the editor. Confirm provider data terms, billing and quotas for each connection. The platform does not synchronize Google balances. Keep keys out of browser settings and source control. Run an authorized pilot and verify transcript evidence and score before increasing volume.

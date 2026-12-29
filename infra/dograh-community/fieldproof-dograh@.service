@@ -1,0 +1,24 @@
+[Unit]
+Description=Dograh Community %i for Fieldproof
+After=network-online.target postgresql.service redis-server.service
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=/opt/fieldproof-dograh
+User=fpvoice
+Group=fpvoice
+EnvironmentFile=/etc/fieldproof-dograh.env
+Environment=PYTHONPATH=/opt/fieldproof-dograh PYTHONDONTWRITEBYTECODE=1 HOME=/var/lib/fpvoice PATH=/opt/fieldproof-dograh/venv/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/bin/bash /opt/fieldproof-dograh/run.sh %i
+Restart=on-failure
+RestartSec=8
+TimeoutStopSec=205
+StateDirectory=fpvoice
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes
+ProtectSystem=strict
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

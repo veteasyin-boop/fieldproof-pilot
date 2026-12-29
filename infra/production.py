@@ -32,6 +32,10 @@ def validate() -> None:
     provider = os.getenv("VOICE_PROVIDER", "twilio")
     if provider not in ("dograh", "conversation", "twilio"):
         raise SystemExit("Unknown VOICE_PROVIDER")
+    if provider == "dograh":
+        from apps.api.dograh import origin
+
+        origin()
     llm = os.getenv("LLM_PROVIDER", "openai")
     if llm not in ("openai", "gemini"):
         raise SystemExit("Unknown LLM_PROVIDER")

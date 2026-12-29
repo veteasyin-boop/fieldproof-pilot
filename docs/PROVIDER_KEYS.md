@@ -2,6 +2,8 @@
 
 ## Before setup
 
+For [Dograh Community](DOGRAH_OSS.md), the first owner can generate a validated draft from the Community API key. Fieldproof generates the callback secret and retrieves the workflow IDs. Configure live Google credentials separately under Gemini for Dograh.
+
 Use the dedicated [production installation](DEPLOY.md) with a fresh PostgreSQL database, TLS and an approved SMS sender. The shared pilot allows role switching, ignores provider credentials and refuses updates. Never put real provider keys in the pilot, Netlify, client-side variables, Git, screenshots or chat.
 
 The panel controls credentials shared across all companies. Changes take effect on subsequent provider operations. They do not activate calls, approve campaigns or create keys at the provider. Keep live calling off during setup and rotation. Provider activity, including production OTP messages, can incur charges.
@@ -27,7 +29,8 @@ Sign in with the platform company code and registered owner phone. Under **Admin
 | Provider | Fields in the panel | Separate configuration |
 |---|---|---|
 | Dograh | API key, agent UUID, numeric workflow ID, independent webhook secret | [Publish the agent, set both callbacks, carrier, model, voice and trusted media hosts](DOGRAH.md) |
-| Google Gemini | API key and model ID | Select gemini on the server. Configure live Dograh inference in Dograh itself. |
+| Google Gemini | API key and model ID | Select gemini on the server. Use a separate model connection for live calls. |
+| Gemini for Dograh | Dedicated API key and Gemini model ID | Community stores and validates the key. Fieldproof retains the connection ID and model. |
 | OpenAI | API key and model ID | Select openai on the server if using this alternative |
 | Twilio | Account SID and auth token | SMS sender, template and optional direct voice routing on the server |
 | Razorpay | Key ID, key secret and separate webhook secret | Payment Links and matching webhook at Razorpay |

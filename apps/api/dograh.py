@@ -1,10 +1,11 @@
-"""Dograh Cloud outbound calls. Only the worker can dial. Callbacks never supply scores."""
+"""Dograh Community and Cloud outbound calls. Only the worker can dial. Callbacks never supply scores."""
 
 from __future__ import annotations
 
 import hmac
 import logging
 import os
+import re
 import time
 import uuid
 from typing import TYPE_CHECKING
@@ -19,7 +20,49 @@ from apps.api import live, provider_env
 if TYPE_CHECKING:
     from apps.api.main import Store
 
-API = "https://api.dograh.com/api/v1"
+CLOUD_ORIGIN = "https://api.dograh.com"
+
+
+def origin() -> str:
+    """A deployment chooses one destination. Never fall back on self-host errors."""
+    mode = os.getenv("DOGRAH_HOSTING", "cloud")
+    target = os.getenv("DOGRAH_API_ORIGIN", "").rstrip("/")
+    if mode == "cloud" and not target:
+        return CLOUD_ORIGIN
+    if mode != "self_hosted" or not re.fullmatch(
+        r"https?://[A-Za-z0-9.-]+(?::[0-9]{1,5})?", target
+    ):
+        raise ValueError("Set DOGRAH_HOSTING and a server-only DOGRAH_API_ORIGIN")
+    parts = urlsplit(target)
+    if (
+        not parts.hostname
+        or parts.hostname.rstrip(".") == "api.dograh.com"
+        or parts.port == 0
+    ):
+        raise ValueError("Invalid Dograh Community origin")
+    if parts.scheme != "https" and parts.hostname != "127.0.0.1":
+        raise ValueError("Dograh requires HTTPS outside loopback")
+    return target
+
+
+def community_health() -> dict:
+    if os.getenv("DOGRAH_HOSTING") != "self_hosted":
+        raise ValueError("Select self_hosted to check a Community server")
+    response = httpx.get(
+        origin() + "/api/v1/health", timeout=8, follow_redirects=False, trust_env=False
+    )
+    response.raise_for_status()
+    data = response.json()
+    if (
+        not isinstance(data, dict)
+        or data.get("status") != "ok"
+        or data.get("deployment_mode") != "oss"
+        or data.get("edition") != "community"
+    ):
+        raise ValueError("Expected a healthy Dograh Community API")
+    return {"edition": "community", "version": str(data.get("version", "unknown"))[:40]}
+
+
 log = logging.getLogger(__name__)
 
 
@@ -35,7 +78,9 @@ def api(
     try:
         r = httpx.request(
             method,
-            API + path,
+            origin() + "/api/v1" + path,
+            follow_redirects=False,
+            trust_env=False,
             headers={"X-API-Key": config["DOGRAH_API_KEY"]},
             json=body,
             timeout=12,
@@ -51,8 +96,9 @@ def api(
         ) from exc
 
 
-def validate_agent() -> None:
-    config = provider_env.values()
+def validate_agent(config: dict[str, str] | None = None) -> None:
+    if config is None:
+        config = provider_env.values()
     workflow = int(config["DOGRAH_WORKFLOW_ID"])
     agent = api("GET", f"/workflow/fetch/{workflow}", config=config)
     if str(agent.get("workflow_uuid")) != str(uuid.UUID(config["DOGRAH_AGENT_UUID"])):
@@ -85,6 +131,17 @@ def initiate(s: Store, x: dict, f: dict) -> dict:
         "phone_number": core.cipher.decrypt(f["encrypted"].encode()).decode(),
         "initial_context": context,
     }
+    if os.getenv("DOGRAH_HOSTING") == "self_hosted" and config.get(
+        "DOGRAH_GEMINI_CONNECTION"
+    ):
+        body["model_overrides"] = {
+            "llm": {
+                "provider_connection_uuid": str(
+                    uuid.UUID(config["DOGRAH_GEMINI_CONNECTION"])
+                ),
+                "settings": {"model": config["DOGRAH_GEMINI_MODEL"]},
+            }
+        }
     for key in ("telephony_configuration_id", "from_phone_number_id"):
         value = os.getenv("DOGRAH_" + key.upper())
         if value:
@@ -121,23 +178,33 @@ def artifact(run: dict, kind: str) -> tuple[bytes, str]:
     from apps.api import main as core
 
     token = str(uuid.UUID(run["public_access_token"]))
-    allowed = {"api.dograh.com"} | {
+    base = origin()
+    allowed = {
         h.strip().lower()
         for h in os.getenv("DOGRAH_MEDIA_HOSTS", "").split(",")
         if h.strip()
     }
-    url = f"{API}/public/download/workflow/{token}/{kind}"
+    url = f"{base}/api/v1/public/download/workflow/{token}/{kind}"
     for _ in range(3):
         parsed = urlsplit(url)
         core.check(
-            parsed.scheme == "https"
-            and parsed.hostname in allowed
-            and not parsed.username
-            and parsed.port in (None, 443),
+            (
+                f"{parsed.scheme}://{parsed.netloc}" == base
+                or (
+                    parsed.scheme == "https"
+                    and parsed.hostname in allowed
+                    and parsed.port in (None, 443)
+                )
+            )
+            and parsed.username is None
+            and parsed.password is None
+            and not parsed.fragment,
             "Check trusted Dograh media hosts",
             502,
         )
-        with httpx.stream("GET", url, timeout=12, follow_redirects=False) as r:
+        with httpx.stream(
+            "GET", url, timeout=12, follow_redirects=False, trust_env=False
+        ) as r:
             if r.is_redirect:
                 url = r.headers["location"]
                 continue

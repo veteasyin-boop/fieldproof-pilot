@@ -15,6 +15,7 @@ type Provider = {
 type Status = {
   demo: boolean;
   editable: boolean;
+  community: boolean;
   voice: string;
   llm: string;
   calling: boolean;
@@ -24,6 +25,7 @@ type RequestAPI = (path: string, data?: unknown) => Promise<unknown>;
 const base = "control/integrations";
 const names: Record<string, [string, string]> = {
   dograh: ["Dograh", "Voice agent and call results"],
+  dograh_gemini: ["Gemini for Dograh", "Live conversation · Google AI Studio"],
   gemini: [
     "Google Gemini",
     "Answer extraction and direct Twilio conversations",
@@ -34,10 +36,12 @@ const names: Record<string, [string, string]> = {
   smtp: ["SMTP", "Weekly report delivery"],
 };
 const guidelines: Record<string, string> = {
+  dograh_gemini:
+    "Connect Dograh Community first and keep calling off. Saving sends this dedicated key to your Community server for storage and a Google credential check, which may use credits. Fieldproof keeps the connection ID and model. Use a Gemini text model with separate speech recognition and synthesis.",
   dograh:
     "Use the published agent UUID and numeric workflow ID. Set a separate random webhook secret of at least 32 characters on both callback nodes. Configure speech, telephony and the live model inside Dograh.",
   gemini:
-    "Use a Google AI Studio key and a structured output model ID without the models/ prefix. For live Dograh conversations, add a separate connection in Dograh → Providers → Google AI Studio.",
+    "Use a Google AI Studio key and a structured output model ID without the models/ prefix. For live conversations, use Gemini for Dograh on Community or configure Google AI Studio in Dograh.",
   openai:
     "Use an OpenAI project key and a Responses model that supports structured output.",
   twilio:
@@ -50,18 +54,21 @@ const message = (e: unknown) =>
   e instanceof Error ? e.message : "Unable to reach the server";
 function CredentialEditor({
   provider,
+  canCreate,
   api,
   updated,
   cancel,
 }: {
   provider: Provider;
+  canCreate: boolean;
   api: RequestAPI;
-  updated: () => void;
+  updated: (created: boolean) => void;
   cancel: () => void;
 }) {
   const [challenge, setChallenge] = useState(""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  const [createAgent, setCreateAgent] = useState(canCreate);
   const url = base + "/" + provider.id;
   async function issue() {
     setBusy(true);
@@ -91,9 +98,14 @@ function CredentialEditor({
     setBusy(true);
     setError("");
     try {
-      await api(url + "/rotate", { challenge, code: data.get("code"), values });
+      await api(url + "/rotate", {
+        challenge,
+        code: data.get("code"),
+        values,
+        create_agent: createAgent,
+      });
       form.reset();
-      updated();
+      updated(createAgent);
     } catch (e) {
       setError(message(e));
     } finally {
@@ -107,20 +119,45 @@ function CredentialEditor({
         existing fields empty to keep them.
       </p>
       <form onSubmit={submit} autoComplete="off" method="post">
-        {Object.entries(provider.fields).map(([field, saved]) => (
-          <label key={field}>
-            {field}
-            <input
-              name={field}
-              type="password"
-              autoComplete="new-password"
-              spellCheck={false}
-              maxLength={512}
-              required={!saved}
-              placeholder={saved ? "Keep current value" : "Required"}
-            />
-          </label>
-        ))}
+        {canCreate && (
+          <>
+            <label>
+              Workflow
+              <select
+                disabled={busy || !!challenge}
+                value={createAgent ? "create" : "existing"}
+                onChange={(e) => setCreateAgent(e.target.value === "create")}
+              >
+                <option value="create">Create Hindi verification draft</option>
+                <option value="existing">Connect existing workflow</option>
+              </select>
+            </label>
+            {createAgent && (
+              <p>
+                Use a key issued by your Community server. Fieldproof will
+                generate a callback secret, register the opt-out tool and
+                webhook, and save the validated draft IDs. Review and publish in
+                Dograh before enabling calls.
+              </p>
+            )}
+          </>
+        )}
+        {Object.entries(provider.fields)
+          .filter(([field]) => !createAgent || field === "DOGRAH_API_KEY")
+          .map(([field, saved]) => (
+            <label key={field}>
+              {field}
+              <input
+                name={field}
+                type="password"
+                autoComplete="new-password"
+                spellCheck={false}
+                maxLength={512}
+                required={!saved}
+                placeholder={saved ? "Keep current value" : "Required"}
+              />
+            </label>
+          ))}
         {challenge && (
           <label>
             Verification code
@@ -140,7 +177,7 @@ function CredentialEditor({
         <div className="flex">
           {challenge && (
             <button className="primary" disabled={busy}>
-              Save changes
+              {createAgent ? "Create draft and save" : "Save changes"}
             </button>
           )}
           <button
@@ -177,11 +214,22 @@ export function Integrations({ api }: { api: RequestAPI }) {
   useEffect(() => {
     void refresh();
   }, []);
-  async function validate() {
+  async function validate(healthOnly = false) {
     check(true);
     say("");
     fail("");
     try {
+      if (healthOnly) {
+        const server = (await api(base + "/dograh/health", {})) as {
+          version: string;
+        };
+        say(
+          "Dograh Community " +
+            server.version +
+            " responded. This checks the server only.",
+        );
+        return;
+      }
       await api(base + "/dograh/validate", {});
       say(
         "Agent identity and workflow passed. No call was made. Verify publishing, routing and callbacks separately.",
@@ -233,7 +281,10 @@ export function Integrations({ api }: { api: RequestAPI }) {
           {state.providers.map((provider) => {
             const id = provider.id,
               expanded = open === id;
-            const [title, description] = names[id];
+            const community = id === "dograh" && state.community;
+            const [title, description] = community
+              ? ["Dograh Community", "Self-hosted voice agent and call results"]
+              : names[id];
             const ready = Object.values(provider.fields).every(Boolean);
             const count = Object.values(provider.fields).filter(Boolean).length;
             return (
@@ -267,17 +318,24 @@ export function Integrations({ api }: { api: RequestAPI }) {
                 </button>
                 {expanded && (
                   <div className="keyBody">
-                    <p>{guidelines[id]}</p>
+                    <p>
+                      {community && !count
+                        ? "Connect your server to create the Hindi workflow or select an existing agent. Set up voice and phone routing in Dograh. Use Gemini for Dograh below to connect the conversation model."
+                        : guidelines[id]}
+                    </p>
                     {editing ? (
                       <CredentialEditor
                         provider={provider}
+                        canCreate={community && !count && !state.calling}
                         api={api}
                         cancel={() => setEditing(false)}
-                        updated={() => {
+                        updated={(created) => {
                           setEditing(false);
                           say(
-                            title +
-                              " credentials saved. Verify the new credentials before revoking the previous ones.",
+                            created
+                              ? "Hindi draft validated and saved. Review providers, routing and publishing in Dograh. Calling remains off."
+                              : title +
+                                  " credentials saved. Verify the new credentials before revoking the previous ones.",
                           );
                           void refresh();
                         }}
@@ -317,8 +375,19 @@ export function Integrations({ api }: { api: RequestAPI }) {
                             >
                               {count ? "Rotate credentials" : "Add credentials"}
                             </button>
+                            {community && (
+                              <button
+                                disabled={checking}
+                                onClick={() => validate(true)}
+                              >
+                                Check server
+                              </button>
+                            )}
                             {id === "dograh" && ready && (
-                              <button disabled={checking} onClick={validate}>
+                              <button
+                                disabled={checking}
+                                onClick={() => validate()}
+                              >
                                 {checking ? "Checking…" : "Validate workflow"}
                               </button>
                             )}

@@ -20,13 +20,18 @@ GROUPS = {
         "DOGRAH_WORKFLOW_ID",
         "DOGRAH_WEBHOOK_SECRET",
     ),
+    "dograh_gemini": ("DOGRAH_GEMINI_API_KEY", "DOGRAH_GEMINI_MODEL"),
     "gemini": ("GEMINI_API_KEY", "GEMINI_MODEL"),
     "openai": ("OPENAI_API_KEY", "OPENAI_MODEL"),
     "twilio": ("TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN"),
     "razorpay": ("RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET", "RAZORPAY_WEBHOOK_SECRET"),
     "smtp": ("SMTP_USERNAME", "SMTP_PASSWORD"),
 }
-ALLOWED = frozenset(name for fields in GROUPS.values() for name in fields)
+# The Community server keeps this key. Only the UUID and model persist here.
+ALLOWED = (
+    frozenset(name for fields in GROUPS.values() for name in fields)
+    - {"DOGRAH_GEMINI_API_KEY"}
+) | {"DOGRAH_GEMINI_CONNECTION"}
 
 
 class Unavailable(RuntimeError):
@@ -113,7 +118,13 @@ def values() -> dict[str, str]:
     return effective(load()[1])
 
 
-def validate(group: str, changes: dict[str, str], current: dict[str, str]) -> None:
+def validate(
+    group: str,
+    changes: dict[str, str],
+    current: dict[str, str],
+    *,
+    create_agent: bool = False,
+) -> None:
     fields = GROUPS[group]
     if not changes or not changes.keys() <= set(fields):
         raise ValueError("Select fields from one provider")
@@ -130,22 +141,37 @@ def validate(group: str, changes: dict[str, str], current: dict[str, str]) -> No
         ):
             raise ValueError("Check the model ID")
     after = current | changes
+    if create_agent:
+        if (
+            group != "dograh"
+            or after.get("DOGRAH_WORKFLOW_ID")
+            or after.get("DOGRAH_AGENT_UUID")
+        ):
+            raise ValueError("Choose a new Dograh installation")
+        fields = ("DOGRAH_API_KEY", "DOGRAH_WEBHOOK_SECRET")
+    if group == "dograh_gemini":
+        if current.get("DOGRAH_GEMINI_CONNECTION"):
+            fields = ("DOGRAH_GEMINI_MODEL",)
+        if not re.fullmatch(
+            r"gemini-[A-Za-z0-9.-]{1,110}", after.get("DOGRAH_GEMINI_MODEL", "")
+        ):
+            raise ValueError("Use an AI Studio Gemini model ID")
     if not all(after.get(k) for k in fields):
         raise ValueError("Complete all missing fields for this provider")
-    if group == "dograh":
+    if group == "dograh" and not create_agent:
         try:
             uuid.UUID(after["DOGRAH_AGENT_UUID"])
         except ValueError:
             raise ValueError("Use the stable Dograh agent UUID") from None
         if not re.fullmatch("[1-9][0-9]{0,17}", after["DOGRAH_WORKFLOW_ID"]):
             raise ValueError("Use the numeric workflow ID")
-        if (
-            len(after["DOGRAH_WEBHOOK_SECRET"]) < 32
-            or after["DOGRAH_WEBHOOK_SECRET"] == after["DOGRAH_API_KEY"]
-        ):
-            raise ValueError(
-                "Use a separate Dograh webhook secret of at least 32 characters"
-            )
+    if group == "dograh" and (
+        len(after["DOGRAH_WEBHOOK_SECRET"]) < 32
+        or after["DOGRAH_WEBHOOK_SECRET"] == after["DOGRAH_API_KEY"]
+    ):
+        raise ValueError(
+            "Use a separate Dograh webhook secret of at least 32 characters"
+        )
     if group == "twilio" and not re.fullmatch(
         "AC[0-9a-fA-F]{32}", after["TWILIO_ACCOUNT_SID"]
     ):

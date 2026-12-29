@@ -262,3 +262,23 @@ def test_artifact_allowlist() -> None:
     ):
         dograh.artifact({"public_access_token": core.uid()}, "recording")
     assert transport.call_count == 1
+
+
+def test_community_conversation_override(
+    sample: tuple, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    t, x, f, _ = sample
+    ref = core.uid()
+    monkeypatch.setenv("DOGRAH_HOSTING", "self_hosted")
+    monkeypatch.setenv("DOGRAH_GEMINI_CONNECTION", ref)
+    monkeypatch.setenv("DOGRAH_GEMINI_MODEL", "gemini-test")
+    monkeypatch.setenv("GEMINI_API_KEY", "analysis-secret")
+    transport = Mock(return_value={"workflow_run_id": 90})
+    monkeypatch.setattr(dograh, "api", transport)
+    with core.db(t) as s:
+        dograh.initiate(s, x | {"mode": "dograh"}, f)
+    payload = transport.call_args.args[2]
+    assert payload["model_overrides"] == {
+        "llm": {"provider_connection_uuid": ref, "settings": {"model": "gemini-test"}}
+    }
+    assert "analysis-secret" not in str(payload)

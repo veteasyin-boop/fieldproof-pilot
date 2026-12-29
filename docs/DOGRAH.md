@@ -1,8 +1,10 @@
 # Connect Dograh to Fieldproof
 
+For the bundled open-source installation, start with [Dograh Community](DOGRAH_OSS.md). Automatic creation in the owner panel covers the graph, dispositions, opt-out tool and completion webhook below. Review them in the editor before publishing. Use these instructions for manual setup or Dograh Cloud.
+
 With [production key management](PROVIDER_KEYS.md) enabled, use **Platform admin → API keys → Dograh** for the API key, agent UUID, workflow ID and webhook secret. These encrypted settings take precedence over corresponding environment entries. Use **Validate workflow** after saving.
 
-Fieldproof selects eligible attendees, reserves quota and submits one outbound call per attempt to Dograh Cloud. Dograh runs the conversation using the telephony, speech and model providers configured in your Dograh account. Fieldproof imports the results, extracts evidence, applies the saved scoring rubric and updates usage. Do not upload the same list into a second Dograh campaign or enable independent automatic redials.
+Fieldproof selects eligible attendees, reserves quota and submits one outbound call per attempt to the configured Dograh server. Dograh runs the conversation using the telephony, speech and model providers configured in your Dograh account. Fieldproof imports the results, extracts evidence, applies the saved scoring rubric and updates usage. Do not upload the same list into a second Dograh campaign or enable independent automatic redials.
 
 ## 1. Create or select an agent
 
@@ -10,7 +12,7 @@ Follow [deployment setup](DEPLOY.md) with calling disabled. Use a Dograh organiz
 
 Create an API key in Dograh. Store it under DOGRAH_API_KEY in /etc/fieldproof.env. Keep all keys off the browser and out of chat. Use VOICE_PROVIDER=dograh. If you have an existing agent, skip creation and copy its numeric workflow ID and stable Agent UUID. An API Trigger node UUID is a different identifier.
 
-From the release directory with dependencies installed, this command requests one editable agent from Dograh. It sends the supplied brief only, never a phone number. Creating an agent may use provider credits. Check the dashboard before retrying if the request times out.
+From the release directory with dependencies installed, this command requests one editable agent from Dograh. It sends the supplied brief only, never a phone number. Cloud template generation may use credits. Community creation uses a local definition. The Community command also registers callbacks when PUBLIC_URL and DOGRAH_WEBHOOK_SECRET are set. Check the dashboard before retrying if the request times out.
 
 ```bash
 cd /opt/fieldproof
@@ -67,6 +69,8 @@ DOGRAH_TELEPHONY_CONFIGURATION_ID and DOGRAH_FROM_PHONE_NUMBER_ID optionally sel
 Twilio credentials still supply Fieldproof SMS OTP. Fieldproof uses Gemini or OpenAI for post-call answer matching. These are separate from the speech and model settings inside Dograh. When the approved pilot is ready, follow the switches in DEPLOY.md and restart the API and worker. Select one consented test attendee and check the Dograh run, recording, review evidence, usage and payment totals before increasing volume.
 
 ## Gemini for live calls
+
+On Community, use [Gemini for Dograh](DOGRAH_OSS.md#connect-from-platform-admin) for separate live credentials, or configure your model in the editor.
 
 In [Dograh Providers](https://docs.dograh.com/configurations/inference-providers), select **Add Provider**, choose **Google AI Studio**, enter a dedicated Gemini API key and save. Under **Voice Agents → your agent → Model → BYOK**, select that connection on the LLM tab and choose a supported Gemini model. Configure speech recognition and speech synthesis separately. Test the draft with an authorized internal number, then publish. Keep DOGRAH_API_KEY for the Fieldproof integration. Configure [post-call analysis](DEPLOY.md#gemini) separately.
 

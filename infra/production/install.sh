@@ -13,7 +13,7 @@ python3.12 -m venv .venv
 export NEXT_TELEMETRY_DISABLED=1
 npm ci --prefix apps/web
 npm run build --prefix apps/web
-if [[ "${1:-}" == "--init-keys" ]]; then
+if [[ " $* " == *" --init-keys "* ]]; then
   runuser -u fieldproof -- .venv/bin/python -m apps.api.provider_env
 fi
 runuser -u fieldproof -- .venv/bin/python -c 'from dotenv import load_dotenv; load_dotenv("/etc/fieldproof.env"); from infra.production import bootstrap; bootstrap()'
@@ -27,3 +27,6 @@ systemctl enable fieldproof@{api,worker,web}
 systemctl restart fieldproof@{api,worker,web}
 systemctl reload nginx
 curl --retry 10 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:8010/api/v1/health
+if [[ " $* " == *" --with-dograh "* ]]; then
+  bash infra/dograh-community/install.sh
+fi
