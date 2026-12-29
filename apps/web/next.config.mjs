@@ -5,6 +5,7 @@ if (
 )
   throw new Error("Set PILOT_API to the Render HTTPS origin");
 export default {
+  env: { FIELDPROOF_ORIGIN: api || "" },
   experimental: { cpus: 2 },
   async rewrites() {
     return [
