@@ -23,9 +23,11 @@ import {
   Headphones,
   Radio,
   Wallet,
+  KeyRound,
   CheckCircle2,
   Globe,
 } from "lucide-react";
+import { Integrations } from "./integrations";
 import { QRCodeSVG } from "qrcode.react";
 import Papa from "papaparse";
 import { Row, Capture, fields, sync } from "./field";
@@ -1001,9 +1003,12 @@ export default function Page() {
             </article>
           )}
           {page === 8 && <Billing demo={demo} />}
-          {page === 9 && (
-            <Platform tab={tab} done={() => api("site").then(configure)} />
-          )}
+          {page === 9 &&
+            (tab === 5 ? (
+              <Integrations api={api} />
+            ) : (
+              <Platform tab={tab} done={() => api("site").then(configure)} />
+            ))}
           {page < 5 && !rows.length && <p>No meetings in this selection.</p>}
         </div>
       </main>
@@ -1578,6 +1583,7 @@ const sections = [
   ["Payments", Wallet],
   ["Content", FileChartColumn],
   ["Activity log", CalendarDays],
+  ["API keys", KeyRound],
 ] as const;
 const rupees = (n: number) =>
   new Intl.NumberFormat("en-IN", {

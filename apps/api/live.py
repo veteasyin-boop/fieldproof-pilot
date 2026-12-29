@@ -16,7 +16,7 @@ from fastapi import HTTPException, Request, Response
 from pydantic import BaseModel
 from twilio.request_validator import RequestValidator
 
-from apps.api import commerce
+from apps.api import commerce, provider_env
 
 if TYPE_CHECKING:
     from apps.api import main as core
@@ -33,24 +33,24 @@ def enabled() -> bool:
     )
 
 
-def endpoint() -> str:
-    return (
-        "https://api.twilio.com/2010-04-01/Accounts/" + os.environ["TWILIO_ACCOUNT_SID"]
-    )
+def endpoint(sid: str) -> str:
+    return "https://api.twilio.com/2010-04-01/Accounts/" + sid
 
 
 def credentials() -> tuple[str, str]:
-    return os.environ["TWILIO_ACCOUNT_SID"], os.environ["TWILIO_AUTH_TOKEN"]
+    config = provider_env.values()
+    return config["TWILIO_ACCOUNT_SID"], config["TWILIO_AUTH_TOKEN"]
 
 
 def post(resource: str, data: dict) -> dict:
     from apps.api import main as core
 
     core.check(not core.demo)
+    auth = credentials()
     try:
         r = httpx.post(
-            endpoint() + "/" + resource + ".json",
-            auth=credentials(),
+            endpoint(auth[0]) + "/" + resource + ".json",
+            auth=auth,
             data=data,
             timeout=10,
         )
@@ -159,7 +159,7 @@ def send_one(t: str) -> None:
                 s,
                 s.get("meetings", x["meeting"]),
                 "Provider reconciliation",
-                "Check Twilio before retrying",
+                "Check the voice provider before retrying",
                 x["id"],
             )
 
@@ -349,10 +349,11 @@ def extract(s: core.Store, x: dict) -> None:
                 messages[0]["content"], messages[1]["content"], Extraction
             )
         else:
+            config = provider_env.values()
             output = (
-                OpenAI(timeout=15, max_retries=0)
+                OpenAI(api_key=config.get("OPENAI_API_KEY"), timeout=15, max_retries=0)
                 .responses.parse(
-                    model=os.environ["OPENAI_MODEL"],
+                    model=config["OPENAI_MODEL"],
                     store=False,
                     input=messages,
                     text_format=Extraction,
@@ -420,9 +421,10 @@ def audio(x: dict) -> bytes:
         "Recording unavailable",
         404,
     )
+    auth = credentials()
     r = httpx.get(
-        endpoint() + "/Recordings/" + x["recording"] + ".wav",
-        auth=credentials(),
+        endpoint(auth[0]) + "/Recordings/" + x["recording"] + ".wav",
+        auth=auth,
         follow_redirects=True,
         timeout=15,
     )

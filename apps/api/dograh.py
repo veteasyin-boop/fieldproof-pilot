@@ -14,7 +14,7 @@ import httpx
 from fastapi import Header, HTTPException
 from pydantic import BaseModel, PositiveInt
 
-from apps.api import live
+from apps.api import live, provider_env
 
 if TYPE_CHECKING:
     from apps.api.main import Store
@@ -23,12 +23,20 @@ API = "https://api.dograh.com/api/v1"
 log = logging.getLogger(__name__)
 
 
-def api(method: str, path: str, body: dict | None = None) -> dict:
+def api(
+    method: str,
+    path: str,
+    body: dict | None = None,
+    *,
+    config: dict[str, str] | None = None,
+) -> dict:
+    if config is None:
+        config = provider_env.values()
     try:
         r = httpx.request(
             method,
             API + path,
-            headers={"X-API-Key": os.environ["DOGRAH_API_KEY"]},
+            headers={"X-API-Key": config["DOGRAH_API_KEY"]},
             json=body,
             timeout=12,
         )
@@ -44,13 +52,15 @@ def api(method: str, path: str, body: dict | None = None) -> dict:
 
 
 def validate_agent() -> None:
-    workflow = int(os.environ["DOGRAH_WORKFLOW_ID"])
-    agent = api("GET", f"/workflow/fetch/{workflow}")
-    if str(agent.get("workflow_uuid")) != str(
-        uuid.UUID(os.environ["DOGRAH_AGENT_UUID"])
-    ):
+    config = provider_env.values()
+    workflow = int(config["DOGRAH_WORKFLOW_ID"])
+    agent = api("GET", f"/workflow/fetch/{workflow}", config=config)
+    if str(agent.get("workflow_uuid")) != str(uuid.UUID(config["DOGRAH_AGENT_UUID"])):
         raise ValueError("Agent UUID does not match workflow ID")
-    if api("POST", f"/workflow/{workflow}/validate").get("is_valid") is not True:
+    if (
+        api("POST", f"/workflow/{workflow}/validate", config=config).get("is_valid")
+        is not True
+    ):
         raise ValueError("Fix validation errors in Dograh before publishing")
 
 
@@ -59,8 +69,9 @@ def initiate(s: Store, x: dict, f: dict) -> dict:
 
     core.check(live.enabled() and x["mode"] == "dograh" and not f["blocked"])
     m = s.get("meetings", x["meeting"])
-    agent = str(uuid.UUID(os.environ["DOGRAH_AGENT_UUID"]))
-    workflow = int(os.environ["DOGRAH_WORKFLOW_ID"])
+    config = provider_env.values()
+    agent = str(uuid.UUID(config["DOGRAH_AGENT_UUID"]))
+    workflow = int(config["DOGRAH_WORKFLOW_ID"])
     # Deliberately exclude product, expected messages, previous scores and internal user data.
     context = {
         "tenant_ref": s.t,
@@ -78,7 +89,7 @@ def initiate(s: Store, x: dict, f: dict) -> dict:
         value = os.getenv("DOGRAH_" + key.upper())
         if value:
             body[key] = int(value)
-    result = api("POST", "/public/agent/workflow/" + agent, body)
+    result = api("POST", "/public/agent/workflow/" + agent, body, config=config)
     run = result["workflow_run_id"]
     core.check(type(run) is int and run > 0, "Invalid Dograh run", 502)
     return x | {
@@ -276,7 +287,7 @@ def sync(t: str, i: str, run_id: int | None = None) -> None:
 def poll(t: str) -> None:
     from apps.api import main as core
 
-    if core.demo or not os.getenv("DOGRAH_API_KEY"):
+    if core.demo or not provider_env.values().get("DOGRAH_API_KEY"):
         return
     with core.db(t) as s:
         ids = [
@@ -301,7 +312,7 @@ def install() -> None:
 
     @core.app.post(core.P + "/webhooks/dograh/{action}")
     def callback(action: str, d: Notice, authorization: str = Header("")) -> dict:
-        secret = os.getenv("DOGRAH_WEBHOOK_SECRET")
+        secret = provider_env.values().get("DOGRAH_WEBHOOK_SECRET")
         core.check(
             not core.demo
             and secret

@@ -15,7 +15,7 @@ from openai import AsyncOpenAI, OpenAIError
 from pydantic import BaseModel, ValidationError
 from twilio.request_validator import RequestValidator
 
-from apps.api import gemini, live
+from apps.api import gemini, live, provider_env
 
 STAGES = ("permission", "attendance", "recall", "understanding", "intent", "close")
 OPT_OUT = re.compile(
@@ -123,9 +123,12 @@ async def decide(x: dict, qs: list[str], text: str) -> Decision:
     payload = json.dumps(context, ensure_ascii=False)
     if gemini.enabled():
         return await gemini.turn(POLICY, payload, Decision)
-    async with AsyncOpenAI(timeout=6, max_retries=0) as client:
+    config = provider_env.values()
+    async with AsyncOpenAI(
+        api_key=config.get("OPENAI_API_KEY"), timeout=6, max_retries=0
+    ) as client:
         result = await client.responses.parse(
-            model=os.getenv("CONVERSATION_MODEL") or os.environ["OPENAI_MODEL"],
+            model=os.getenv("CONVERSATION_MODEL") or config["OPENAI_MODEL"],
             store=False,
             input=[
                 {"role": "system", "content": POLICY},

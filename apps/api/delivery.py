@@ -9,12 +9,15 @@ import time
 from email import policy
 from email.parser import BytesParser
 
+from apps.api import provider_env
+
 
 def deliver(t: str) -> None:
     from apps.api.main import db, demo
 
     if demo or os.getenv("LIVE_MAIL") != "1":
         return
+    config = provider_env.values()
     with db(t) as s:
         queue = s.rows("outbox", status="queued")
         if not queue:
@@ -39,7 +42,7 @@ def deliver(t: str) -> None:
             context=ssl.create_default_context(),
             timeout=15,
         ) as smtp:
-            smtp.login(os.environ["SMTP_USERNAME"], os.environ["SMTP_PASSWORD"])
+            smtp.login(config["SMTP_USERNAME"], config["SMTP_PASSWORD"])
             smtp.send_message(
                 msg, from_addr=os.environ["SMTP_FROM"], to_addrs=[item["recipient"]]
             )

@@ -15,6 +15,8 @@ import httpx
 from fastapi import Header, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from apps.api import provider_env
+
 if TYPE_CHECKING:
     from apps.api import main as core
 
@@ -183,10 +185,11 @@ def usage(s: core.Store) -> dict:
 def razor(method: str, path: str = "", data: dict | None = None) -> dict:
     from apps.api import main as core
 
+    config = provider_env.values()
     core.check(
         not core.demo
         and all(
-            os.getenv(k)
+            config.get(k)
             for k in [
                 "RAZORPAY_KEY_ID",
                 "RAZORPAY_KEY_SECRET",
@@ -200,7 +203,7 @@ def razor(method: str, path: str = "", data: dict | None = None) -> dict:
         r = httpx.request(
             method,
             "https://api.razorpay.com/v1/payment_links/" + path,
-            auth=(os.environ["RAZORPAY_KEY_ID"], os.environ["RAZORPAY_KEY_SECRET"]),
+            auth=(config["RAZORPAY_KEY_ID"], config["RAZORPAY_KEY_SECRET"]),
             json=data,
             timeout=12,
         )
@@ -358,7 +361,7 @@ def install() -> None:
 
     @app.post(P + "/webhooks/razorpay")
     async def paid(request: Request, x_razorpay_signature: str = Header("")) -> dict:
-        secret = os.getenv("RAZORPAY_WEBHOOK_SECRET")
+        secret = provider_env.values().get("RAZORPAY_WEBHOOK_SECRET")
         core.check(
             not core.demo
             and secret

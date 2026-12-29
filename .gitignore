@@ -11,3 +11,4 @@ __pycache__
 .pg-runtime
 backups/
 .env.production
+providers.enc

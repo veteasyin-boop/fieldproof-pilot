@@ -8,10 +8,13 @@ import psycopg
 from cryptography.fernet import Fernet
 from dotenv import load_dotenv
 
+from apps.api import provider_env
+
 
 def validate() -> None:
     if os.getenv("APP_ENV") != "production" or os.getenv("DEMO") != "0":
         raise SystemExit("Production requires APP_ENV=production and DEMO=0")
+    env = dict(os.environ) | provider_env.values()
     keys = [
         "DATABASE_URL",
         "SECRET",
@@ -22,10 +25,10 @@ def validate() -> None:
         "TWILIO_AUTH_TOKEN",
         "TWILIO_SMS_FROM",
         "OTP_TEMPLATE",
-        "RAZORPAY_KEY_ID",
-        "RAZORPAY_KEY_SECRET",
-        "RAZORPAY_WEBHOOK_SECRET",
     ]
+    billing = provider_env.GROUPS["razorpay"]
+    if not provider_env.managed() or any(env.get(k) for k in billing):
+        keys.extend(billing)
     provider = os.getenv("VOICE_PROVIDER", "twilio")
     if provider not in ("dograh", "conversation", "twilio"):
         raise SystemExit("Unknown VOICE_PROVIDER")
@@ -53,7 +56,7 @@ def validate() -> None:
             raise SystemExit("Calling requires operator approval")
     if os.getenv("LIVE_MAIL") == "1":
         keys.extend(["SMTP_HOST", "SMTP_USERNAME", "SMTP_PASSWORD", "SMTP_FROM"])
-    absent = [k for k in keys if not os.getenv(k)]
+    absent = [k for k in keys if not env.get(k)]
     if absent:
         raise SystemExit("Missing " + ", ".join(absent))
     if not re.fullmatch("https://[a-z0-9.-]+", os.environ["PUBLIC_URL"]) or os.environ[
@@ -68,16 +71,19 @@ def validate() -> None:
         raise SystemExit(
             "Set an approved SMS template containing {code} and enable SMS"
         )
-    if os.environ["RAZORPAY_WEBHOOK_SECRET"] == os.environ["RAZORPAY_KEY_SECRET"]:
+    if (
+        env.get("RAZORPAY_WEBHOOK_SECRET")
+        and env["RAZORPAY_WEBHOOK_SECRET"] == env["RAZORPAY_KEY_SECRET"]
+    ):
         raise SystemExit("Use an independent payment webhook secret")
     if provider == "dograh" and os.getenv("LIVE_CALLS") == "1":
         import uuid
 
-        uuid.UUID(os.environ["DOGRAH_AGENT_UUID"])
+        uuid.UUID(env["DOGRAH_AGENT_UUID"])
         if (
-            int(os.environ["DOGRAH_WORKFLOW_ID"]) <= 0
-            or len(os.environ["DOGRAH_WEBHOOK_SECRET"]) < 32
-            or os.environ["DOGRAH_WEBHOOK_SECRET"] == os.environ["DOGRAH_API_KEY"]
+            int(env["DOGRAH_WORKFLOW_ID"]) <= 0
+            or len(env["DOGRAH_WEBHOOK_SECRET"]) < 32
+            or env["DOGRAH_WEBHOOK_SECRET"] == env["DOGRAH_API_KEY"]
         ):
             raise SystemExit(
                 "Set Dograh workflow ID and independent random callback secret"

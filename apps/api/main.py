@@ -28,7 +28,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 from reportlab.pdfgen import canvas
 
-from apps.api import commerce, conversation, dograh, live
+from apps.api import commerce, conversation, dograh, integrations, live
 from apps.api.speech import render
 
 load_dotenv()
@@ -1601,3 +1601,4 @@ commerce.install()
 live.install()
 conversation.install()
 dograh.install()
+integrations.install()

@@ -13,6 +13,9 @@ python3.12 -m venv .venv
 export NEXT_TELEMETRY_DISABLED=1
 npm ci --prefix apps/web
 npm run build --prefix apps/web
+if [[ "${1:-}" == "--init-keys" ]]; then
+  runuser -u fieldproof -- .venv/bin/python -m apps.api.provider_env
+fi
 runuser -u fieldproof -- .venv/bin/python -c 'from dotenv import load_dotenv; load_dotenv("/etc/fieldproof.env"); from infra.production import bootstrap; bootstrap()'
 domain=$(.venv/bin/python -c 'from dotenv import dotenv_values;print(dotenv_values("/etc/fieldproof.env")["PUBLIC_URL"].split("//")[1])')
 [[ "$domain" =~ ^[a-z0-9.-]+$ && -f /etc/letsencrypt/live/$domain/fullchain.pem ]]

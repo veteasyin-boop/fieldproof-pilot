@@ -1,13 +1,12 @@
 """Create a Dograh agent or validate an existing one. Never initiates calls."""
 
 import argparse
-import os
 from pathlib import Path
 
 from dotenv import load_dotenv
 from fastapi import HTTPException
 
-from apps.api import dograh
+from apps.api import dograh, provider_env
 
 
 def main() -> None:
@@ -16,7 +15,8 @@ def main() -> None:
     parser.add_argument("--env", default="/etc/fieldproof.env")
     args = parser.parse_args()
     load_dotenv(args.env)
-    if not os.getenv("DOGRAH_API_KEY"):
+    config = provider_env.values()
+    if not config.get("DOGRAH_API_KEY"):
         raise SystemExit("Set DOGRAH_API_KEY in the selected environment.")
     try:
         if args.operation == "check":
@@ -25,7 +25,7 @@ def main() -> None:
                 "Dograh agent identity and graph validation passed. Verify publishing, voice, tools and routing in Dograh."
             )
             return
-        if os.getenv("DOGRAH_AGENT_UUID") or os.getenv("DOGRAH_WORKFLOW_ID"):
+        if config.get("DOGRAH_AGENT_UUID") or config.get("DOGRAH_WORKFLOW_ID"):
             raise SystemExit("Agent already configured. Use check instead.")
         result = dograh.api(
             "POST",

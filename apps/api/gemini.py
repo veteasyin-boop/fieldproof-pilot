@@ -7,6 +7,8 @@ from typing import TypeVar
 import httpx
 from pydantic import BaseModel
 
+from apps.api import provider_env
+
 T = TypeVar("T", bound=BaseModel)
 
 
@@ -18,8 +20,9 @@ def enabled() -> bool:
 
 
 def request(system: str, user: str, schema: type[T], model: str | None = None) -> dict:
-    model = model or os.getenv("GEMINI_MODEL", "")
-    key = os.getenv("GEMINI_API_KEY", "").strip()
+    config = provider_env.values()
+    model = model or config.get("GEMINI_MODEL", "")
+    key = config.get("GEMINI_API_KEY", "").strip()
     if not key or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", model):
         raise ValueError("Invalid Gemini configuration")
     return {
